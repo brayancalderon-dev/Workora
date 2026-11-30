@@ -388,7 +388,7 @@ fun GmailScreen(
                             if (uiState.draftRecipientMissing) Text("No se detectó destinatario; agrégalo manualmente en Gmail.", color = Color.Gray, fontSize = 11.sp)
                         }
                     }
-                } else if (activeAssessment.score in 60..74) {
+                } else if (activeAssessment.score < 75) {
                     if (uiState.finalAssessment != null) {
                         InlineMessage("El resultado final es del ${activeAssessment.score}%, menor al 75% mínimo requerido para crear un borrador de correo.", isError = false)
                     } else if (activeAssessment.questions.isNotEmpty()) {
@@ -415,10 +415,8 @@ fun GmailScreen(
                             } else Text("Reevaluar con mis respuestas")
                         }
                     } else {
-                        InlineMessage("Compatibilidad del ${activeAssessment.score}%. Se recomienda revisar las brechas antes de postular.", isError = false)
+                        InlineMessage("Compatibilidad del ${activeAssessment.score}%, menor al 75% mínimo requerido para crear un borrador de correo.", isError = false)
                     }
-                } else {
-                    InlineMessage("La compatibilidad inicial es del ${activeAssessment.score}%, menor al 60%. No se habilitará la reevaluación ni la creación de un borrador.", isError = false)
                 }
             }
 

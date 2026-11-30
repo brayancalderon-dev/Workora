@@ -32,7 +32,7 @@ class GeminiCompatibilityAnalyzer @Inject constructor(
         validateInputs(cvText, vacancyText, vacancyImage)
         val rawJson = aiProvider.generateJson(assessmentPrompt(cvText, vacancyText, null), vacancyImage)
         val result = decodeAssessment(rawJson, vacancyText)
-        return sanitizeAssessment(result)
+        return ensureQuestionsForGaps(sanitizeAssessment(result))
     }
 
     override suspend fun reevaluate(
@@ -316,6 +316,28 @@ class GeminiCompatibilityAnalyzer @Inject constructor(
                 }.getOrNull()
             }
         )
+    }
+
+    private fun ensureQuestionsForGaps(assessment: VacancyAssessment): VacancyAssessment {
+        if (assessment.score >= 75 || assessment.questions.isNotEmpty()) return assessment
+
+        val gapItems = (assessment.gaps + assessment.unverified + assessment.requirementsPartial).distinctBy { it.requirement }.take(4)
+        if (gapItems.isEmpty()) return assessment
+
+        val generatedQuestions = gapItems.mapIndexed { index, gap ->
+            AnalysisQuestion(
+                id = "q_gap_$index",
+                question = "¿Cuentas con experiencia o formación en: ${gap.requirement}?",
+                reason = "Aclaración sobre requisito no respaldado directamente en tu CV original",
+                options = listOf(
+                    "No poseo conocimientos en esta área",
+                    "Tengo formación teórica o conocimientos básicos",
+                    "Tengo experiencia práctica comprobable en proyectos o empleos anteriores"
+                ),
+                allowsFreeText = true
+            )
+        }
+        return assessment.copy(questions = generatedQuestions)
     }
 
     private fun extractEmailFromText(sourceText: String): String? {

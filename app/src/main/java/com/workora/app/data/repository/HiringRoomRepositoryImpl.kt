@@ -24,14 +24,20 @@ class HiringRoomRepositoryImpl @Inject constructor(
         return dao.getFavoriteJobs()
     }
 
-    override suspend fun performSearch(userCvSummary: String?, companies: List<HiringRoomCompany>): List<HiringRoomJobEntity> {
+    override suspend fun performSearch(
+        userCvSummary: String?,
+        companies: List<HiringRoomCompany>,
+        userCountry: String
+    ): List<HiringRoomJobEntity> {
         return withContext(Dispatchers.IO) {
             val rawVacancies = HiringRoomVacancySource.fetch(companies)
+            android.util.Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 4. REPOSITORY] Raw vacancies fetched from HTTP: ${rawVacancies.size}")
             dao.clearBundledSampleJobs()
             val analyzedJobs = rawVacancies.map { rawJob ->
-                analyzeUseCase.execute(rawJob, userCvSummary)
+                analyzeUseCase.execute(rawJob, userCvSummary, userCountry)
             }
             dao.insertJobs(analyzedJobs)
+            android.util.Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 4. REPOSITORY] Analyzed jobs inserted into Room DB: ${analyzedJobs.size}")
             analyzedJobs
         }
     }

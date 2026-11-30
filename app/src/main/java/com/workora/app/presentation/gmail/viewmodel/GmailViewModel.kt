@@ -345,7 +345,7 @@ class GmailViewModel @Inject constructor(
         val initial = state.initialAssessment ?: return
         val cvText = evaluatedCvText ?: return
         val vacancyText = currentVacancyText ?: return
-        if (initial.score < INITIAL_QUESTION_THRESHOLD || initial.questions.isEmpty()) return
+        if (initial.score >= DRAFT_THRESHOLD || initial.questions.isEmpty()) return
         if (initial.questions.any { state.answers[it.id]?.selectedOption.isNullOrBlank() }) {
             _uiState.value = state.copy(error = "Responde cada pregunta para completar la reevaluación.")
             return
@@ -878,7 +878,6 @@ class GmailViewModel @Inject constructor(
     }
 
     private fun stageForInitial(assessment: VacancyAssessment): GmailAnalysisStage = when {
-        assessment.score < INITIAL_QUESTION_THRESHOLD -> GmailAnalysisStage.INITIAL_LOW
         assessment.score >= DRAFT_THRESHOLD || assessment.questions.isEmpty() -> GmailAnalysisStage.FINAL_RESULT
         else -> GmailAnalysisStage.QUESTIONS
     }

@@ -2,20 +2,76 @@ package com.workora.app.domain.usecase
 
 import com.workora.app.data.local.entity.HiringRoomJobEntity
 import com.workora.app.data.remote.hiringroom.RawHiringRoomJob
+import com.workora.app.domain.usecase.hiringroom.CountryEligibility
+import com.workora.app.domain.usecase.hiringroom.GeoVacancyInput
+import com.workora.app.domain.usecase.hiringroom.GeographicClassification
+import com.workora.app.domain.usecase.hiringroom.HiringRoomGeoClassifier
+import com.workora.app.domain.usecase.hiringroom.NormalizedWorkMode
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Conservative local, evidence-based comparison. This is not an AI service response. */
+/** Conservative local, evidence-based comparison with Geographic Classification integration. */
 @Singleton
 class AnalyzeJobCompatibilityUseCase @Inject constructor() {
+    private val geoClassifier = HiringRoomGeoClassifier()
 
-    fun execute(rawJob: RawHiringRoomJob, userCvSummary: String? = null): HiringRoomJobEntity {
+    fun execute(
+        rawJob: RawHiringRoomJob,
+        userCvSummary: String? = null,
+        userCountry: String = "Ecuador"
+    ): HiringRoomJobEntity {
         val cv = normalize(userCvSummary.orEmpty())
         val title = normalize(rawJob.title)
         val functions = normalize(rawJob.description)
         val requirements = normalize(rawJob.requirements)
         val jobEvidence = meaningfulTokens("$title $functions $requirements")
         val cvEvidence = meaningfulTokens(cv)
+
+        // Run Geographic Classifier M3.4.2
+        val geoInput = GeoVacancyInput(
+            userCountry = userCountry,
+            vacancyTitle = rawJob.title,
+            locationText = rawJob.location,
+            workModeText = rawJob.workMode,
+            description = "${rawJob.description} ${rawJob.requirements}",
+            companyName = rawJob.companyName
+        )
+        var geoResult = geoClassifier.classify(geoInput)
+
+        // Context Inference: If location is unknown/indeterminate, check if company belongs to user's selected country
+        if (geoResult.classification == GeographicClassification.INDETERMINADO && userCountry.equals("Ecuador", ignoreCase = true)) {
+            val companyLower = rawJob.companyName.lowercase()
+            val isEcuadorCompany = listOf("bolivariano", "produbanco", "farmaenlace", "favorita", "multicines", "la fabril", "deati", "pichincha", "uqai")
+                .any { companyLower.contains(it) }
+            if (isEcuadorCompany) {
+                geoResult = geoResult.copy(
+                    detectedCountry = "Ecuador",
+                    classification = GeographicClassification.NACIONAL,
+                    eligibility = CountryEligibility.COMPATIBLE,
+                    confidence = com.workora.app.domain.usecase.hiringroom.ClassificationConfidence.MEDIO,
+                    reason = "Inferencia por portal de empresa nacional (${rawJob.companyName})."
+                )
+            }
+        }
+
+        val formattedLocationLabel = when {
+            geoResult.classification == GeographicClassification.NACIONAL -> {
+                val flag = if (userCountry.equals("Ecuador", ignoreCase = true)) "🇪🇨 " else "📍 "
+                val mode = geoResult.normalizedWorkMode.name.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                "$flag${geoResult.detectedCity ?: geoResult.detectedCountry ?: userCountry} · $mode"
+            }
+            geoResult.classification == GeographicClassification.INTERNACIONAL && geoResult.eligibility == CountryEligibility.COMPATIBLE -> {
+                "🌐 Remoto · ${if (geoResult.reason.contains("LATAM")) "LATAM" else "Internacional verificado"}"
+            }
+            geoResult.classification == GeographicClassification.INTERNACIONAL -> {
+                "🌐 ${geoResult.detectedCountry ?: "Internacional"} · ${geoResult.normalizedWorkMode.name.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }}"
+            }
+            else -> "📍 Ubicación por verificar"
+        }
+
+        runCatching {
+            android.util.Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 3. CLASSIFIER] Job: '${rawJob.title}', Company: '${rawJob.companyName}', LocInput: '${rawJob.location}', Class: ${geoResult.classification.name}, Elig: ${geoResult.eligibility.name}")
+        }
 
         val roleTokens = roleEvidence(title)
         val functionTokens = meaningfulTokens(functions)
@@ -28,8 +84,6 @@ class AnalyzeJobCompatibilityUseCase @Inject constructor() {
             .filter { it.length >= 5 }
             .distinct()
 
-        // A missing CV is never treated as evidence. Generic words are removed before
-        // comparison, so incidental mentions cannot create a strong recommendation.
         var score = if (cvEvidence.isEmpty() || jobEvidence.isEmpty()) 0 else
             (roleCoverage * 0.35 + functionCoverage * 0.35 + requirementCoverage * 0.20 + overallCoverage * 0.10)
                 .toInt().coerceIn(0, 100)
@@ -41,8 +95,6 @@ class AnalyzeJobCompatibilityUseCase @Inject constructor() {
             val mandatoryCoverage = coverage(mandatory, cvEvidence)
             score = (score * mandatoryCoverage / 100.0).toInt()
         }
-        // A role with no demonstrated relationship to the CV cannot receive a high score
-        // solely from transferable or general skills.
         if (roleCoverage < 15) score = minOf(score, 35)
 
         val gaps = buildList {
@@ -69,15 +121,15 @@ class AnalyzeJobCompatibilityUseCase @Inject constructor() {
             title = rawJob.title,
             companyName = rawJob.companyName,
             companyLogoUrl = rawJob.companyLogoUrl,
-            location = rawJob.location,
-            workMode = rawJob.workMode,
+            location = formattedLocationLabel,
+            workMode = geoResult.normalizedWorkMode.name,
             level = rawJob.level,
             description = rawJob.description,
             requirements = rawJob.requirements,
             applyUrl = rawJob.applyUrl,
             matchScore = score,
-            category = "Estimación local",
-            isRecommended = score >= 75,
+            category = geoResult.classification.name,
+            isRecommended = score >= 75 && geoResult.eligibility == CountryEligibility.COMPATIBLE,
             postedDate = rawJob.postedDate,
             daysAgo = rawJob.daysAgo,
             salary = rawJob.salary,

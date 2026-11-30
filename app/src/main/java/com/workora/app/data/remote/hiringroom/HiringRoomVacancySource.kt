@@ -1,5 +1,6 @@
 package com.workora.app.data.remote.hiringroom
 
+import android.util.Log
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,20 +16,27 @@ object HiringRoomVacancySource {
     private const val MAX_VACANCIES_PER_COMPANY = 12
 
     suspend fun fetch(companies: List<HiringRoomCompany>): List<RawHiringRoomJob> = supervisorScope {
+        Log.d("WORKORA_PIPELINE_TRACE", "========================================")
+        Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 1. HTTP] Subscribed companies received for vacancy search: ${companies.size} (${companies.map { it.name }})")
         val reachablePortals = AtomicInteger(0)
         val results = companies.distinctBy { it.id }.map { company ->
             async {
                 runCatching { fetchCompany(company) }.onSuccess { reachablePortals.incrementAndGet() }.getOrDefault(emptyList())
             }
         }.awaitAll()
+        val allRaw = results.flatten().distinctBy { it.id }
+        Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 1. HTTP] Total raw vacancies fetched across all portals: ${allRaw.size}")
+        Log.d("WORKORA_PIPELINE_TRACE", "========================================")
         if (companies.isNotEmpty() && reachablePortals.get() == 0) {
             throw IOException("No se pudo conectar con los portales de Hiring Room suscritos.")
         }
-        results.flatten().distinctBy { it.id }
+        allRaw
     }
 
     private fun fetchCompany(company: HiringRoomCompany): List<RawHiringRoomJob> {
+        Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 1. HTTP] Fetching portal URL: '${company.hiringRoomUrl}' for company: '${company.name}'")
         val listing = request(company.hiringRoomUrl)
+        Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 1. HTTP] Company '${company.name}' HTML listing size: ${listing.length} bytes")
         val baseUrl = URL(company.hiringRoomUrl)
         val links = Regex("(?is)<a\\b[^>]*href\\s*=\\s*['\"]([^'\"]+)['\"][^>]*>(.*?)</a>")
             .findAll(listing)
@@ -42,11 +50,17 @@ object HiringRoomVacancySource {
             }
             .distinctBy { it.first.substringBefore('?') }
             .take(MAX_VACANCIES_PER_COMPANY)
+            .toList()
 
-        return links.mapNotNull { (applyUrl, cardText) ->
+        Log.d("WORKORA_PIPELINE_TRACE", "[STAGE 2. PARSER] Company '${company.name}': found ${links.size} vacancy links")
+
+        val parsed = links.mapNotNull { (applyUrl, cardText) ->
             val detail = runCatching { request(applyUrl) }.getOrNull() ?: return@mapNotNull null
             parseVacancy(company, applyUrl, cardText, detail)
         }.toList()
+
+        Log.d("WORKORA_SEARCH_SOURCE_AUDIT", "Empresa: ${company.name} | URL: ${company.hiringRoomUrl} | HTML Size: ${listing.length} bytes | Enlaces Vacantes: ${links.size} | Vacantes Descargadas: ${parsed.size}")
+        return parsed
     }
 
     private fun parseVacancy(
@@ -73,8 +87,10 @@ object HiringRoomVacancySource {
             .ifBlank { "Requisitos no especificados en la página de la vacante." }
         val age = extractAge(header)
         val id = URL(applyUrl).path.substringAfterLast('/').takeIf { it.isNotBlank() } ?: return null
-        val location = Regex("(?im)^([^\\n,]{2,50},\\s*[^\\n,]{2,50},\\s*[^\\n]{2,50})$")
+        val location = Regex("(?im)^(Remote|Remoto|Híbrido|Presencial|[^\\n,]{2,50}(?:,\\s*[^\\n,]{2,50}){0,2})$")
             .find(header)?.groupValues?.get(1)?.trim()
+            ?: Regex("(?i)\\b(Quito|Guayaquil|Cuenca|Ambato|Manta|Loja|Riobamba|Buenos Aires|Bogotá|Lima|Ciudad de México|Santiago|Ecuador|Colombia|Perú|Argentina|México|Chile|Remote|Remoto)\\b")
+                .find(header)?.value?.trim()
             ?: "Ubicación no especificada"
         val workMode = when {
             header.contains("híbrido", ignoreCase = true) || header.contains("hibrido", ignoreCase = true) -> "Híbrido"
