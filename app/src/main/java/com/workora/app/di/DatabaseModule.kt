@@ -20,7 +20,15 @@ object DatabaseModule {
             app,
             WorkoraDatabase::class.java,
             "workora_db"
-        ).addMigrations(WorkoraDatabase.MIGRATION_5_6).build()
+        ).addMigrations(
+            WorkoraDatabase.MIGRATION_5_6,
+            WorkoraDatabase.MIGRATION_6_7,
+            WorkoraDatabase.MIGRATION_7_8,
+            WorkoraDatabase.MIGRATION_8_9,
+            WorkoraDatabase.MIGRATION_9_10
+        )
+            .fallbackToDestructiveMigrationOnDowngrade()
+            .build()
     }
 
     @Provides
@@ -34,4 +42,12 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun provideHiringRoomDao(db: WorkoraDatabase) = db.hiringRoomDao
+
+    @Provides
+    @Singleton
+    fun provideTargetCompanyDao(db: WorkoraDatabase) = db.targetCompanyDao
+
+    @Provides
+    @Singleton
+    fun provideTargetVacancyAnalysisDao(db: WorkoraDatabase) = db.targetVacancyAnalysisDao
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.workora.app.core.navigation.AppRoute
 import com.workora.app.core.theme.PrimaryBlue
 import com.workora.app.presentation.applications.ApplicationsScreen
@@ -90,6 +91,12 @@ fun MainScreen() {
                             navController.navigate(AppRoute.Jobs)
                         } 
                     }
+                    DrawerMenuItem(icon = Icons.Outlined.BusinessCenter, label = "Empresas objetivo") { 
+                        scope.launch { 
+                            drawerState.close()
+                            navController.navigate(AppRoute.TargetCompanies)
+                        } 
+                    }
                     
                     DrawerMenuItem(icon = Icons.Outlined.Email, label = "Gmail") { 
                         scope.launch { 
@@ -137,7 +144,8 @@ fun MainScreen() {
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onNavigateToGmail = { navController.navigate(AppRoute.Gmail) },
                         onNavigateToProfile = { navController.navigate(AppRoute.Profile) },
-                        onNavigateToJobs = { navController.navigate(AppRoute.Jobs) }
+                        onNavigateToJobs = { navController.navigate(AppRoute.Jobs) },
+                        onNavigateToTargetCompanies = { navController.navigate(AppRoute.TargetCompanies) }
                     )
                 }
                 composable<AppRoute.Jobs> {
@@ -150,6 +158,25 @@ fun MainScreen() {
                     com.workora.app.presentation.jobs.HiringRoomCompaniesScreen(
                         navController = navController,
                         viewModel = hiltViewModel
+                    )
+                }
+                composable<AppRoute.TargetCompanies> {
+                    val targetViewModel: com.workora.app.presentation.targetcompanies.TargetCompaniesViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+                    com.workora.app.presentation.targetcompanies.TargetCompaniesScreen(
+                        navController = navController,
+                        onNavigateToVacancies = { companyId ->
+                            navController.navigate(AppRoute.TargetCompanyVacancies(companyId))
+                        },
+                        viewModel = targetViewModel
+                    )
+                }
+                composable<AppRoute.TargetCompanyVacancies> { backStackEntry ->
+                    val route: AppRoute.TargetCompanyVacancies = backStackEntry.toRoute()
+                    val vacanciesViewModel: com.workora.app.presentation.targetcompanies.TargetCompanyVacanciesViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+                    com.workora.app.presentation.targetcompanies.TargetCompanyVacanciesScreen(
+                        companyId = route.companyId,
+                        onNavigateBack = { navController.popBackStack() },
+                        viewModel = vacanciesViewModel
                     )
                 }
                 composable<AppRoute.Applications> { ApplicationsScreen() }

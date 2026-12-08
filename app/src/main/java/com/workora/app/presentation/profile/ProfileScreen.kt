@@ -35,6 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.workora.app.core.theme.PrimaryBlue
+import com.workora.app.presentation.profile.viewmodel.CvUploadStatus
 import com.workora.app.presentation.profile.viewmodel.ProfileViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,6 +47,29 @@ fun ProfileScreen(
     val context = LocalContext.current
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val techSkills by viewModel.indexedSkills.collectAsStateWithLifecycle()
+    val uploadStatus by viewModel.uploadStatus.collectAsStateWithLifecycle()
+
+    androidx.compose.runtime.LaunchedEffect(uploadStatus) {
+        when (val status = uploadStatus) {
+            is CvUploadStatus.Success -> {
+                android.widget.Toast.makeText(
+                    context,
+                    "Hoja de Vida procesada exitosamente (${status.textLength} caracteres extraídos).",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                viewModel.clearUploadStatus()
+            }
+            is CvUploadStatus.Error -> {
+                android.widget.Toast.makeText(
+                    context,
+                    status.message,
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+                viewModel.clearUploadStatus()
+            }
+            else -> {}
+        }
+    }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -165,6 +189,7 @@ fun ProfileScreen(
 
                         Button(
                             onClick = { pdfPickerLauncher.launch("application/pdf") },
+                            enabled = uploadStatus !is CvUploadStatus.Processing,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PrimaryBlue,
                                 contentColor = Color.White
@@ -174,9 +199,15 @@ fun ProfileScreen(
                                 .height(50.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = "Reemplazar / Actualizar PDF", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            if (uploadStatus is CvUploadStatus.Processing) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(Modifier.width(10.dp))
+                                Text(text = "Procesando PDF...", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            } else {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = "Reemplazar / Actualizar PDF", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
                         }
                     } else {
                         Text(
@@ -196,6 +227,7 @@ fun ProfileScreen(
                         Spacer(modifier = Modifier.height(20.dp))
                         Button(
                             onClick = { pdfPickerLauncher.launch("application/pdf") },
+                            enabled = uploadStatus !is CvUploadStatus.Processing,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PrimaryBlue,
                                 contentColor = Color.White
@@ -205,9 +237,15 @@ fun ProfileScreen(
                                 .height(50.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(text = "Seleccionar Archivo PDF", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            if (uploadStatus is CvUploadStatus.Processing) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                                Spacer(Modifier.width(10.dp))
+                                Text(text = "Procesando PDF...", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            } else {
+                                Icon(Icons.Outlined.UploadFile, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(text = "Seleccionar Archivo PDF", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
                         }
                     }
                 }

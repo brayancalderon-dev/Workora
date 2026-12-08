@@ -27,4 +27,10 @@ sealed class AppRoute {
 
     @Serializable
     data object HiringRoomCompanies : AppRoute()
+
+    @Serializable
+    data object TargetCompanies : AppRoute()
+
+    @Serializable
+    data class TargetCompanyVacancies(val companyId: String) : AppRoute()
 }

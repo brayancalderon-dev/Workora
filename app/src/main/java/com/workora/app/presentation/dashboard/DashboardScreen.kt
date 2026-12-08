@@ -34,6 +34,7 @@ fun DashboardScreen(
     onNavigateToGmail: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     onNavigateToJobs: () -> Unit = {},
+    onNavigateToTargetCompanies: () -> Unit = {},
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val scrollState = rememberScrollState()
@@ -58,6 +59,8 @@ fun DashboardScreen(
                 onNavigateToGmail = onNavigateToGmail,
                 onNavigateToJobs = onNavigateToJobs
             )
+            Spacer(modifier = Modifier.height(16.dp))
+            TargetCompaniesCard(onClick = onNavigateToTargetCompanies)
             Spacer(modifier = Modifier.height(24.dp))
             ActivitySummarySection()
             Spacer(modifier = Modifier.height(24.dp))
@@ -244,6 +247,62 @@ private fun ProfileSection(profile: Profile?, onClick: () -> Unit) {
             Icon(
                 imageVector = Icons.Default.ChevronRight,
                 contentDescription = "Ver Perfil",
+                tint = Color.Gray
+            )
+        }
+    }
+}
+
+@Composable
+private fun TargetCompaniesCard(onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFFE8F0FE)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BusinessCenter,
+                    contentDescription = null,
+                    tint = PrimaryBlue,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Empresas objetivo",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = PrimaryBlue
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "Explora las vacantes de las empresas que te interesan y encuentra oportunidades con IA.",
+                    fontSize = 11.sp,
+                    color = Color.Gray,
+                    lineHeight = 14.sp
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = "Ver Empresas Objetivo",
                 tint = Color.Gray
             )
         }
